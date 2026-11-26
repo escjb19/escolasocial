@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TurmaChat</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1d2433;--mut:#6b7385;--pri:#4f46e5;--pri-tx:#fff;--me:#e0e7ff;--bd:#e3e6ee;--warn:#fff4d6;--warn-tx:#6b4e00;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141c;--card:#1c2030;--tx:#eceef6;--mut:#9aa1b5;--pri:#818cf8;--pri-tx:#12141c;--me:#2b3170;--bd:#2c3248;--warn:#3a3114;--warn-tx:#f3dd9a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12141c;--card:#1c2030;--tx:#eceef6;--mut:#9aa1b5;--pri:#818cf8;--pri-tx:#12141c;--me:#2b3170;--bd:#2c3248;--warn:#3a3114;--warn-tx:#f3dd9a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column}
+.center{margin:auto;width:calc(100% - 32px);background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:24px}
+h1{margin:0 0 4px;font-size:26px}
+p.sub{margin:0 0 18px;color:var(--mut)}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+input{width:100%;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit}
+button{font:inherit;border:0;border-radius:12px;padding:12px 18px;background:var(--pri);color:var(--pri-tx);cursor:pointer;font-weight:600}
+button.link{background:none;color:var(--mut);padding:4px 8px;font-weight:400;font-size:13px}
+.full{width:100%;margin-top:18px}
+.warn{background:var(--warn);color:var(--warn-tx);border-radius:12px;padding:10px 12px;font-size:13px;margin-top:14px}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+header b{display:block}header small{color:var(--mut)}
+#msgs{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:80%;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:8px 12px;align-self:flex-start;overflow-wrap:anywhere}
+.m.me{align-self:flex-end;background:var(--me);border-color:transparent}
+.m .n{font-size:12px;font-weight:700;color:var(--pri)}
+.m .t{white-space:pre-wrap}
+.m .a{text-align:right}
+.m .a button{font-size:11px;padding:0 4px}
+form#f,.bar{display:flex;gap:8px;padding:10px 16px;background:var(--card);border-top:1px solid var(--bd)}
+#err{color:#c0392b;font-size:13px;padding:0 16px 6px;min-height:0}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;margin-bottom:8px}.row b{font-size:20px;letter-spacing:2px}.row small{color:var(--mut);display:block;overflow-wrap:anywhere}.row .b{display:flex;gap:4px;flex-shrink:0}.pad{flex:1;overflow-y:auto;padding:12px 16px}h2{font-size:16px;margin:16px 0 8px}.seg{display:flex;gap:6px;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--bd);flex-wrap:wrap}.seg button{flex:1;min-width:0;background:var(--bg);color:var(--tx);border:1px solid var(--bd);padding:8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.seg button.on{background:var(--pri);color:var(--pri-tx)}.sel{width:100%;padding:8px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}textarea{width:100%;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit}.empty{margin:auto;color:var(--mut);text-align:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const ADMIN_NAME='xavier borges antunes',ADMIN_SCHOOL='escola basica integrada joaquim de barros';
+const SEED=['Escola Básica Integrada Joaquim De Barros','Escola Secundária de Camões','Escola Secundária Pedro Nunes','Escola Secundária D. Dinis','Escola Secundária Passos Manuel','Escola Secundária Fonseca Benevides','Escola Secundária Rainha Dona Leonor','Escola Secundária José Gomes Ferreira'];
+const BAD=['merda','porra','caralho','puta','foda','idiota','estupido','estúpido','burro','cabrao','cabrão'];
+const app=document.getElementById('app');
+let db=null,owner=false,schools=[],unsubs=[],me=null,cur='',globalOn=true;
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+async function hash(salt,pw){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pw));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function load(){try{return JSON.parse(localStorage.getItem('turmachat2')||'null')}catch(e){return null}}
+function save(p){try{if(p)localStorage.setItem('turmachat2',JSON.stringify(p));else localStorage.removeItem('turmachat2')}catch(e){}}
+function el(t,props,...kids){const e=document.createElement(t);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
+function stop(){unsubs.forEach(u=>u());unsubs=[]}
+function check(text){
+  const low=text.toLowerCase();
+  if(/https?:|www\.|\.com|\.pt\b|@/.test(low))return 'Não podes partilhar links nem contactos.';
+  if(/\d[\s.\-]*\d[\s.\-]*\d[\s.\-]*\d[\s.\-]*\d[\s.\-]*\d/.test(low))return 'Não partilhes números de telefone ou moradas.';
+  if(BAD.some(w=>low.includes(w)))return 'Por favor, usa palavras simpáticas.';
+  return '';
+}
+async function loadSchools(){
+  if(!db)return;
+  try{
+    let s=await db.collection('schools').limit(1000).get();
+    if(s.empty&&owner){await importSchools(SEED);s=await db.collection('schools').limit(1000).get()}
+    schools=s.docs.map(d=>({id:d.id,name:String(d.data().name||'')})).sort((a,b)=>a.name.localeCompare(b.name,'pt'));
+  }catch(e){}
+}
+async function importSchools(names,prog){
+  const list=[...new Set(names.map(x=>x.trim()).filter(Boolean))];
+  for(let i=0;i<list.length;i+=10){
+    await Promise.all(list.slice(i,i+10).map(n=>db.doc('schools/'+slug(n)).set({name:n.slice(0,120)})));
+    if(prog)prog(Math.min(i+10,list.length),list.length);
+  }
+}
+function login(mode='in'){
+  stop();app.replaceChildren();
+  const n=el('input',{maxLength:40,placeholder:'Nome (primeiro nome e inicial)',autocomplete:'off'});
+  const dl=el('datalist',{id:'sl'});schools.forEach(s=>dl.append(el('option',{value:s.name})));
+  const s=el('input',{maxLength:120,placeholder:'Começa a escrever o nome da escola',autocomplete:'off'});s.setAttribute('list','sl');
+  const p=el('input',{type:'password',maxLength:40,placeholder:'Palavra-passe (mínimo 4)',autocomplete:mode==='in'?'current-password':'new-password'});
+  const err=el('div',{className:'warn',hidden:true});
+  const fail=m=>{err.hidden=false;err.textContent=m};
+  const go=el('button',{className:'full',textContent:mode==='in'?'Entrar':'Criar conta'});
+  const sw=el('button',{className:'link',textContent:mode==='in'?'Ainda não tenho conta':'Já tenho conta'});
+  sw.onclick=()=>login(mode==='in'?'up':'in');
+  go.onclick=async()=>{
+    const name=n.value.trim().replace(/[^\p{L} ]/gu,'').replace(/\s+/g,' ').slice(0,40),pw=p.value;
+    if(!name)return fail('Escreve o teu nome.');
+    const sc=schools.find(x=>norm(x.name)===norm(s.value));
+    if(!sc)return fail('Escola não encontrada. Escolhe uma da lista.');
+    if(pw.length<4)return fail('A palavra-passe precisa de pelo menos 4 caracteres.');
+    if(!db)return fail('Abre esta página com sessão iniciada.');
+    const isAdm=norm(name)===ADMIN_NAME&&norm(sc.name)===ADMIN_SCHOOL;
+    if(isAdm&&!owner)return fail('Esta conta está reservada.');
+    go.disabled=true;
+    try{
+      const uid=sc.id+'__'+slug(name),ref=db.doc('users/'+uid),d=await ref.get();
+      if(mode==='up'){
+        if(d.exists){go.disabled=false;return fail('Já existe esse nome nesta escola. Acrescenta uma inicial.')}
+        const salt=crypto.getRandomValues(new Uint32Array(2)).join('');
+        await ref.set({name,school:sc.id,schoolName:sc.name,salt,hash:await hash(salt,pw),ts:Date.now()});
+      }else{
+        const u=d.exists&&d.data();
+        if(!u||u.hash!==await hash(u.salt,pw)){go.disabled=false;return fail('Nome, escola ou palavra-passe errados.')}
+      }
+      me={id:uid,name,school:sc.id,schoolName:sc.name,admin:isAdm};save({id:uid,name,school:sc.id,schoolName:sc.name});home();
+    }catch(e){go.disabled=false;fail('Não foi possível entrar. Tenta outra vez.')}
+  };
+  app.append(el('div',{className:'center'},
+    el('h1',{textContent:'TurmaChat 💬'}),
+    el('p',{className:'sub',textContent:mode==='in'?'Entra na tua conta.':'Cria a tua conta.'}),
+    el('label',{textContent:'Nome'}),n,el('label',{textContent:'Escola'}),s,dl,el('label',{textContent:'Palavra-passe'}),p,
+    el('div',{className:'warn',textContent:'Segurança: não uses o apelido completo. Nunca partilhes morada, telefone, fotos ou onde estás, nem a tua palavra-passe. Se alguém te fizer sentir mal, carrega em “Denunciar” e fala com um adulto.'}),
+    err,go,sw));
+}
+function home(){
+  stop();app.replaceChildren();
+  if(!cur)cur=me.school;
+  const box=el('div',{id:'msgs'},el('div',{className:'empty',textContent:'A carregar…'}));
+  const err=el('div',{id:'err'});
+  const inp=el('input',{maxLength:300,placeholder:'Escreve uma mensagem…',autocomplete:'off'});
+  const f=el('form',{id:'f'},inp,el('button',{type:'submit',textContent:'Enviar'}));
+  const out=el('button',{className:'link',textContent:'Sair'});
+  out.onclick=()=>{me=null;cur='';save(null);login()};
+  const hb=[out];
+  if(me.admin){const pb=el('button',{className:'link',textContent:'Painel'});pb.onclick=panel;hb.unshift(pb)}
+  const tg=el('button',{textContent:'🌍 Global'}),ts=el('button',{textContent:'🏫 '+me.schoolName});
+  tg.onclick=()=>{cur='global';home()};ts.onclick=()=>{cur=me.school;home()};
+  (cur==='global'?tg:ts).className='on';
+  const seg=el('div',{className:'seg'},tg,ts);
+  if(me.admin){
+    const sel=el('select',{className:'sel'},el('option',{value:me.school,textContent:'Ver outra escola…'}),...schools.map(x=>el('option',{value:x.id,textContent:x.name})));
+    sel.onchange=()=>{cur=sel.value;home()};seg.append(sel);
+  }
+  app.append(el('header',{},el('div',{},el('b',{textContent:me.name}),el('small',{textContent:cur==='global'?'Chat global (todas as escolas)':'Chat da escola'})),el('div',{},...hb)),seg,box,err,f);
+  if(!db){box.replaceChildren(el('div',{className:'empty',textContent:'Abre esta página com sessão iniciada.'}));return}
+  const col=db.collection('rooms/'+cur+'/messages');
+  const timer=setTimeout(()=>box.replaceChildren(el('div',{className:'empty',textContent:'Sem ligação. Tenta mais tarde.'})),10000);
+  let off=false;
+  if(cur==='global'){
+    unsubs.push(db.doc('settings/global').onSnapshot(d=>{off=d.exists&&d.data().on===false&&!me.admin;f.querySelectorAll('input,button').forEach(x=>x.disabled=off);if(off)err.textContent='O chat global está desligado.'},()=>{}));
+  }
+  unsubs.push(col.orderBy('ts','desc').limit(100).onSnapshot(snap=>{
+    clearTimeout(timer);
+    const docs=snap.docs.slice().reverse();
+    const stick=box.scrollTop+box.clientHeight>=box.scrollHeight-60;
+    box.replaceChildren();
+    if(!docs.length)box.append(el('div',{className:'empty',textContent:'Ainda não há mensagens. Diz olá! 👋'}));
+    docs.forEach(d=>{
+      const x=d.data(),mine=x.uid===me.id;
+      const m=el('div',{className:'m'+(mine?' me':'')});
+      m.append(el('div',{className:'n',textContent:String(x.name||'?')+(cur==='global'&&x.sn?' · '+x.sn:'')}),el('div',{className:'t',textContent:String(x.text||'')}));
+      const a=el('div',{className:'a'});
+      if(me.admin){const del=el('button',{className:'link',textContent:'Apagar'});del.onclick=()=>col.doc(d.id).delete();a.append(del)}
+      else if(!mine){const r=el('button',{className:'link',textContent:'Denunciar'});r.onclick=async()=>{try{await db.collection('reports').add({room:cur,msgId:d.id,name:String(x.name||''),text:String(x.text||''),by:me.id,ts:Date.now()});r.textContent='Enviado ✓';r.disabled=true}catch(e){r.textContent='Erro'}};a.append(r)}
+      if(a.childNodes.length)m.append(a);
+      box.append(m);
+    });
+    if(stick)box.scrollTop=box.scrollHeight;
+  },()=>{clearTimeout(timer);box.replaceChildren(el('div',{className:'empty',textContent:'Não foi possível carregar o chat.'}))}));
+  let last=0;
+  f.onsubmit=async ev=>{
+    ev.preventDefault();
+    const text=inp.value.trim();if(!text||off)return;
+    if(!me.admin){const why=check(text);if(why){err.textContent=why;return}}
+    if(Date.now()-last<1500){err.textContent='Mais devagar 🙂';return}
+    err.textContent='';last=Date.now();inp.value='';
+    try{await col.add({uid:me.id,name:me.name,sn:me.schoolName,text,ts:Date.now()})}catch(e){err.textContent='Não foi possível enviar.';inp.value=text}
+  };
+}
+function panel(){
+  stop();app.replaceChildren();
+  const back=el('button',{className:'link',textContent:'Voltar'});back.onclick=home;
+  const ta=el('textarea',{rows:6,placeholder:'Cola aqui os nomes das escolas, um por linha'});
+  const st=el('div',{className:'warn',hidden:true});
+  const imp=el('button',{className:'full',textContent:'Importar escolas'});
+  imp.onclick=async()=>{
+    const names=ta.value.split('\n');st.hidden=false;st.textContent='A importar…';
+    try{await importSchools(names,(a,b)=>st.textContent='A importar '+a+' / '+b+'…');await loadSchools();st.textContent='Concluído. Há '+schools.length+' escolas.';ta.value=''}catch(e){st.textContent='Erro ao importar. Tenta com menos linhas.'}
+  };
+  const tg=el('button',{className:'full',textContent:'…'});
+  const reps=el('div');
+  app.append(el('header',{},el('div',{},el('b',{textContent:'Painel de administração'}),el('small',{textContent:schools.length+' escolas na lista'})),back),
+    el('div',{className:'pad'},el('h2',{textContent:'Chat global'}),tg,el('h2',{textContent:'Importar escolas'}),ta,imp,st,el('h2',{textContent:'Denúncias'}),reps));
+  unsubs.push(db.doc('settings/global').onSnapshot(d=>{const on=!(d.exists&&d.data().on===false);tg.textContent=on?'Global ligado · desligar':'Global desligado · ligar';tg.onclick=()=>db.doc('settings/global').set({on:!on})},()=>{}));
+  unsubs.push(db.collection('reports').orderBy('ts','desc').limit(50).onSnapshot(s=>{
+    reps.replaceChildren();
+    if(s.empty)reps.append(el('div',{className:'empty',textContent:'Sem denúncias.'}));
+    s.docs.forEach(d=>{
+      const x=d.data(),del=el('button',{className:'link',textContent:'Apagar'});del.onclick=()=>db.doc('reports/'+d.id).delete();
+      reps.append(el('div',{className:'row'},el('div',{},el('small',{textContent:String(x.name||'')+' · '+String(x.room||'')}),el('span',{textContent:String(x.text||'')})),del));
+    });
+  },()=>{}));
+}
+(async()=>{
+  try{
+    db=await claude.use('db');const u=await claude.use('user');
+    if(u){try{owner=!!(await u.isOwner())}catch(e){}}
+    await loadSchools();
+  }catch(e){}
+  const p=load();
+  if(p&&p.id){
+    const a=norm(p.name)===ADMIN_NAME&&norm(p.schoolName)===ADMIN_SCHOOL;
+    if(!a||owner){me={...p,admin:a};home();return}
+  }
+  login();
+})();
+</script>
+</body>
+</html>
